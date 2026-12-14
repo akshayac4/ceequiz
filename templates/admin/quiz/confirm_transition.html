@@ -1,0 +1,30 @@
+{% extends "admin/base_site.html" %}
+{% block content_title %}{{ title }}{% endblock %}
+{% block breadcrumbs %}
+<ol class="breadcrumb">
+  <li class="breadcrumb-item"><a href="{% url 'admin:index' %}">Quizzes</a></li>
+  <li class="breadcrumb-item"><a href="{{ cancel_url }}">{{ quiz }}</a></li>
+  <li class="breadcrumb-item">{{ step.label }}</li>
+</ol>
+{% endblock %}
+{% block content %}
+<div class="col-12 col-lg-8">
+  <div class="card">
+    <div class="card-body">
+      <h2 class="h5">{{ step.label }} for "{{ quiz }}"?</h2>
+      <p>{{ step.explain }}</p>
+      {% if in_progress %}
+        <div class="alert alert-warning">
+          <i class="fas fa-exclamation-triangle me-1"></i>
+          {{ in_progress }} participant{{ in_progress|pluralize:" is,s are" }} still answering. They'll be submitted with the answers they've given so far.
+        </div>
+      {% endif %}
+      <form method="post" class="d-flex flex-wrap gap-2 mt-3">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-lg {% if step.danger %}btn-danger{% else %}btn-success{% endif %}">Yes, {{ step.label|lower }}</button>
+        <a class="btn btn-lg btn-outline-secondary" href="{{ cancel_url }}">Cancel</a>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,24 +1,70 @@
-/* Small polish on top of Jazzmin's theme for ceequiz's custom admin boxes. */
+/* ceequiz admin: a lighter, friendlier layer on top of Jazzmin. */
 
-.field-status_actions .badge,
-.field-monitor_box .badge {
-  font-size: 0.85em;
+@font-face {
+  font-family: "Inter";
+  src: url("../fonts/inter-var.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
 }
 
-.field-bulk_upload_box .text-muted,
-.field-duplicate_box .text-muted {
-  display: block;
-  margin-top: 6px;
-  font-size: 0.85em;
+body {
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
-#live-monitor {
-  padding: 4px 0;
+.app-content .card {
+  border-radius: 12px;
+  border: 1px solid #e3e7e2;
+  box-shadow: none;
 }
 
-#quiz-public-link {
-  font-family: "SFMono-Regular", Consolas, Menlo, monospace;
+.btn { border-radius: 8px; }
+.btn-lg { font-size: 1rem; padding: .6rem 1.1rem; }
+
+.ceq-mono { font-family: "SFMono-Regular", Consolas, Menlo, monospace; }
+.ceq-gu { font-family: "Noto Sans Gujarati", "Inter", sans-serif; }
+
+/* Fieldsets that hold one full-width panel (Run the quiz, Questions & answers):
+   hide the label column Jazzmin adds to every field. */
+.ceq-wide .form-group > .row > label { display: none; }
+.ceq-wide .form-group > .row > div { flex: 0 0 100%; max-width: 100%; }
+.ceq-wide .readonly { padding: 0; }
+
+/* Lifecycle stepper */
+.ceq-stepper {
+  list-style: none;
+  margin: 0 0 1.25rem;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: .5rem;
+  font-size: .85rem;
 }
+.ceq-step { border-top: 4px solid #d9ded7; padding-top: .4rem; color: #5a6359; }
+.ceq-step-done { border-color: #198754; color: #198754; }
+.ceq-step-current { border-color: #198754; color: #146c43; font-weight: 700; }
+@media (max-width: 576px) {
+  .ceq-stepper { grid-template-columns: 1fr; }
+}
+
+.ceq-box { background: #f6f7f4; border-radius: 12px; padding: 1.1rem 1.25rem; }
+
+/* Number tiles */
+.ceq-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: .5rem; }
+.ceq-stat { background: #fff; border: 1px solid #e3e7e2; border-radius: 10px; padding: .6rem; text-align: center; }
+.ceq-card .ceq-stat { background: #f6f7f4; border: 0; }
+.ceq-stat span { display: block; font-size: 1.4rem; font-weight: 700; line-height: 1.2; }
+.ceq-stat small { color: #5a6359; }
+
+/* Home dashboard */
+.ceq-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1rem; }
+.ceq-card .h6 { font-size: 1.05rem; }
+.ceq-howto { padding-left: 1.2rem; }
+.ceq-howto li { margin-bottom: .25rem; }
+
+/* Answer key */
+.ceq-options { display: flex; flex-direction: column; gap: .35rem; border: 0; margin: 0; padding: 0; }
+.ceq-option { display: flex; gap: .5rem; align-items: baseline; cursor: pointer; margin: 0; }
+.ceq-option input { transform: scale(1.2); }
 
 /* Defensive sizing: our logo files aren't pre-cropped to the small square
    AdminLTE expects, so constrain them explicitly rather than relying on

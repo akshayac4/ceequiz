@@ -1,0 +1,34 @@
+{% extends "admin/base_site.html" %}
+{% load quiz_admin %}
+
+{% block bodyclass %}{{ block.super }} dashboard ceq-home{% endblock %}
+{% block content_title %}Quizzes{% endblock %}
+{% block breadcrumbs %}{% endblock %}
+
+{% block content %}
+<div class="col-12">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <p class="text-muted mb-0">Each card shows where a quiz stands and the one thing to do next.</p>
+    <div class="d-flex flex-wrap gap-2">
+      <a class="btn btn-outline-secondary" href="{% url 'reports:dashboard' %}"><i class="fas fa-chart-bar me-1"></i>Results &amp; reports</a>
+      <a class="btn btn-outline-secondary" href="{% url 'admin:quiz_quiz_changelist' %}">All quizzes</a>
+      {% if perms.quiz.add_quiz %}<a class="btn btn-success" href="{% url 'admin:quiz_quiz_add' %}"><i class="fas fa-plus me-1"></i>New quiz</a>{% endif %}
+    </div>
+  </div>
+
+  {% quiz_dashboard_cards %}
+
+  <div class="card mt-4">
+    <div class="card-body">
+      <h2 class="h6">How a workshop runs</h2>
+      <ol class="ceq-howto mb-0">
+        <li>Create a quiz, or open an earlier one and use <em>Duplicate this quiz</em> for a new district.</li>
+        <li>Add the questions (Excel upload is quickest) and set the correct answers.</li>
+        <li>Share the participant link and open the pre-test.</li>
+        <li>Close the pre-test when the session starts. After the session, open the post-test.</li>
+        <li>Close the quiz and check Results &amp; reports.</li>
+      </ol>
+    </div>
+  </div>
+</div>
+{% endblock %}

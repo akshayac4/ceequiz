@@ -2,16 +2,20 @@ import io
 
 import openpyxl
 from django.contrib import admin, messages
-from django.http import HttpResponse
+from django.core.exceptions import PermissionDenied
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import path, reverse
+from django.template.loader import render_to_string
 from django.utils.html import format_html
+from django.utils.safestring import mark_safe
 
+from . import admin_workflow as workflow
 from .models import Answer, Attempt, District, Option, Participant, Question, Quiz, School, generate_quiz_code
 
 admin.site.site_header = "CEE Quiz — Admin"
 admin.site.site_title = "CEE Quiz Admin"
-admin.site.index_title = "Administration"
+admin.site.index_title = "Quizzes"
 
 UPLOAD_COLUMNS = [
     "order", "question_gu", "question_en",
@@ -53,149 +57,109 @@ class QuestionAdmin(admin.ModelAdmin):
         return obj.options.filter(is_correct=True).exists()
     has_correct_option.boolean = True
 
+    # Questions are managed from their quiz's page, so after saving one, go back
+    # there instead of to the bare question list.
+    def _back_to_quiz(self, request, obj, response):
+        if "_continue" in request.POST or "_addanother" in request.POST or "_popup" in request.POST:
+            return response
+        return redirect(workflow.change_url(obj.quiz, "questions-answers"))
 
-class QuestionReadonlyInline(admin.TabularInline):
-    model = Question
-    extra = 0
-    fields = ["order", "text_en", "edit_link"]
-    readonly_fields = ["order", "text_en", "edit_link"]
-    can_delete = False
-    show_change_link = False
+    def response_add(self, request, obj, post_url_continue=None):
+        return self._back_to_quiz(request, obj, super().response_add(request, obj, post_url_continue))
 
-    def edit_link(self, obj):
-        if obj.pk:
-            url = reverse("admin:quiz_question_change", args=[obj.pk])
-            return format_html('<a href="{}">Edit options</a>', url)
-        return ""
-    edit_link.short_description = "Options"
-
-    def has_add_permission(self, request, obj=None):
-        return False
+    def response_change(self, request, obj):
+        return self._back_to_quiz(request, obj, super().response_change(request, obj))
 
 
 @admin.register(Quiz)
 class QuizAdmin(admin.ModelAdmin):
-    list_display = ["title_en", "district", "code", "status", "audience", "duration_minutes", "created_at", "quiz_link"]
+    list_display = ["title_en", "district", "status_badge", "audience", "created_at", "next_step_link"]
+    list_display_links = ["title_en"]
     list_filter = ["status", "audience", "district"]
-    readonly_fields = ["code", "status_actions", "quiz_link", "monitor_box", "bulk_upload_box", "duplicate_box"]
-    inlines = [QuestionReadonlyInline]
+    search_fields = ["title_en", "title_gu", "code", "event_name"]
+    readonly_fields = ["code", "run_panel", "questions_panel", "duplicate_box"]
     actions = ["duplicate_quiz"]
-    fields = [
+
+    DETAIL_FIELDS = [
         "title_gu", "title_en", "code", "event_name", "district", "audience",
         "duration_minutes", "phase_closes_at",
         "instructions_gu", "instructions_en",
-        "status_actions", "quiz_link", "monitor_box", "bulk_upload_box", "duplicate_box",
     ]
 
-    def bulk_upload_box(self, obj):
+    def get_fieldsets(self, request, obj=None):
+        if obj is None:
+            return [("Details", {"fields": [f for f in self.DETAIL_FIELDS if f != "code"]})]
+        # Jazzmin shows each fieldset as a tab, in this order. "Run the quiz"
+        # comes first because that's what admins open a quiz for on the day.
+        return [
+            ("Run the quiz", {"classes": ["ceq-wide"], "fields": ["run_panel"]}),
+            ("Questions & answers", {"classes": ["ceq-wide"], "fields": ["questions_panel"]}),
+            ("Details", {"fields": self.DETAIL_FIELDS + ["duplicate_box"]}),
+        ]
+
+    # -- list page -----------------------------------------------------------------
+
+    @admin.display(description="Status", ordering="status")
+    def status_badge(self, obj):
+        badge = workflow.STATUS_BADGE.get(obj.status, "text-bg-secondary")
+        return format_html('<span class="badge {}">{}</span>', badge, obj.get_status_display())
+
+    @admin.display(description="Next step")
+    def next_step_link(self, obj):
+        step = workflow.next_step(obj)
+        return format_html('<a class="btn btn-sm btn-outline-success" href="{}">{}</a>', step["url"], step["label"])
+
+    # -- quiz page panels ----------------------------------------------------------
+
+    @admin.display(description="Run the quiz")
+    def run_panel(self, obj):
         if not obj.pk:
             return "Save the quiz first."
-        template_url = reverse("admin:quiz_quiz_question_template")
-        upload_url = reverse("admin:quiz_quiz_upload_questions", args=[obj.pk])
-        return format_html(
-            '<a class="btn btn-outline-primary btn-sm me-2" href="{}">'
-            '<i class="fas fa-file-excel me-1"></i>Download Excel template</a>'
-            '<a class="btn btn-primary btn-sm" href="{}">'
-            '<i class="fas fa-upload me-1"></i>Upload questions</a>',
-            template_url, upload_url,
-        )
-    bulk_upload_box.short_description = "Bulk question upload"
+        return mark_safe(render_to_string("admin/quiz/_run_panel.html", {"c": workflow.card(obj)}))
 
+    @admin.display(description="Questions & answers")
+    def questions_panel(self, obj):
+        if not obj.pk:
+            return "Save the quiz first."
+        questions = []
+        for q in obj.questions.prefetch_related("options").order_by("order"):
+            correct = next((o.label for o in q.options.all() if o.is_correct), None)
+            questions.append({
+                "order": q.order,
+                "text": q.text_en or q.text_gu,
+                "correct": correct,
+                "edit_url": reverse("admin:quiz_question_change", args=[q.pk]),
+            })
+        return mark_safe(render_to_string("admin/quiz/_questions_panel.html", {
+            "questions": questions,
+            "missing": sum(1 for q in questions if not q["correct"]),
+            "answer_key_url": workflow.answer_key_url(obj),
+            "template_url": reverse("admin:quiz_quiz_question_template"),
+            "upload_url": reverse("admin:quiz_quiz_upload_questions", args=[obj.pk]),
+            "add_url": f"{reverse('admin:quiz_question_add')}?quiz={obj.pk}",
+        }))
+
+    @admin.display(description="Reuse for another district")
     def duplicate_box(self, obj):
         if not obj.pk:
             return "Save the quiz first."
         url = reverse("admin:quiz_quiz_duplicate", args=[obj.pk])
         return format_html(
-            '<a class="btn btn-outline-success btn-sm me-2" href="{}">'
+            '<a class="btn btn-outline-success btn-sm" href="{}">'
             '<i class="fas fa-copy me-1"></i>Duplicate this quiz</a>'
-            '<span class="text-muted">Copies all questions and options as a new draft — '
-            'pick a different district (and title) on the copy, no retyping needed.</span>',
+            '<span class="text-muted d-block mt-1 small">Copies all questions and answers as a new draft. '
+            'Pick a different district (and title) on the copy.</span>',
             url,
         )
-    duplicate_box.short_description = "Reuse for another district"
 
-    def quiz_link(self, obj):
-        if not obj.pk:
-            return "-"
-        from django.conf import settings
-        url = f"{settings.SITE_URL.rstrip('/')}/q/{obj.code}/"
-        return format_html(
-            '<div class="input-group" style="max-width:480px">'
-            '<input type="text" readonly value="{0}" id="quiz-public-link" '
-            'class="form-control form-control-sm" onclick="this.select()">'
-            '<button type="button" class="btn btn-success btn-sm" '
-            'onclick="navigator.clipboard.writeText(\'{0}\');'
-            'this.innerHTML=\'<i class=&quot;fas fa-check&quot;></i> Copied!\';'
-            'setTimeout(()=>this.innerHTML=\'<i class=&quot;fas fa-copy&quot;></i> Copy link\',1500);">'
-            '<i class="fas fa-copy"></i> Copy link</button>'
-            '</div>',
-            url,
-        )
-    quiz_link.short_description = "Public link (same link for pre and post test)"
-
-    def status_actions(self, obj):
-        if not obj.pk:
-            return "Save the quiz first."
-        buttons = []
-        if obj.can_open_pre():
-            buttons.append(("open_pre", "Open pre-test"))
-        if obj.can_close_pre():
-            buttons.append(("close_pre", "Close pre-test"))
-        if obj.can_open_post():
-            buttons.append(("open_post", "Open post-test"))
-        if obj.can_close():
-            buttons.append(("close", "Close quiz"))
-        status_badges = {
-            Quiz.STATUS_DRAFT: "bg-info",
-            Quiz.STATUS_PRE_OPEN: "bg-success",
-            Quiz.STATUS_PRE_CLOSED: "bg-warning text-dark",
-            Quiz.STATUS_POST_OPEN: "bg-success",
-            Quiz.STATUS_CLOSED: "bg-dark",
-        }
-        if obj.questions_missing_correct_option():
-            warn = (
-                '<div class="alert alert-warning py-1 px-2 mb-2 d-inline-block">'
-                '<i class="fas fa-exclamation-triangle me-1"></i>'
-                "Every question needs a correct option ticked before opening.</div><br>"
-            )
-        else:
-            warn = ""
-        html = (
-            f'<p><strong>Current status:</strong> '
-            f'<span class="badge {status_badges.get(obj.status, "bg-info")}">{obj.get_status_display()}</span></p>'
-            + warn
-        )
-        for action, label in buttons:
-            url = reverse("admin:quiz_quiz_transition", args=[obj.pk, action])
-            html += f'<a class="btn btn-success btn-sm me-2" href="{url}">{label}</a>'
-        return format_html(html)
-    status_actions.short_description = "Lifecycle"
-
-    def monitor_box(self, obj):
-        if not obj.pk:
-            return "-"
-        url = reverse("admin:quiz_quiz_monitor", args=[obj.pk])
-        return format_html(
-            '<div id="live-monitor" data-url="{}"><em>Loading live monitor…</em></div>'
-            '<script>'
-            'function refreshMonitor(){{'
-            'fetch("{}").then(r=>r.json()).then(d=>{{'
-            'document.getElementById("live-monitor").innerHTML='
-            '"<span class=\\"badge bg-info me-2\\">Joined: "+d.joined+"</span>"+'
-            '"<span class=\\"badge bg-warning text-dark me-2\\">In progress: "+d.in_progress+"</span>"+'
-            '"<span class=\\"badge bg-success\\">Submitted: "+d.submitted+"</span>";'
-            '}});}}'
-            'refreshMonitor();setInterval(refreshMonitor,10000);'
-            '</script>',
-            url, url,
-        )
-    monitor_box.short_description = "Live monitor (current phase)"
+    # -- extra admin URLs ----------------------------------------------------------
 
     def get_urls(self):
         urls = super().get_urls()
         custom = [
             path("<int:pk>/transition/<str:action>/", self.admin_site.admin_view(self.transition_view), name="quiz_quiz_transition"),
             path("<int:pk>/monitor.json", self.admin_site.admin_view(self.monitor_view), name="quiz_quiz_monitor"),
+            path("<int:pk>/answer-key/", self.admin_site.admin_view(self.answer_key_view), name="quiz_quiz_answer_key"),
             path("<int:pk>/upload-questions/", self.admin_site.admin_view(self.upload_questions_view), name="quiz_quiz_upload_questions"),
             path("question-template.xlsx", self.admin_site.admin_view(self.template_view), name="quiz_quiz_question_template"),
             path("<int:pk>/duplicate/", self.admin_site.admin_view(self.duplicate_view), name="quiz_quiz_duplicate"),
@@ -208,48 +172,110 @@ class QuizAdmin(admin.ModelAdmin):
             messages.error(request, "Quiz not found.")
             return redirect("admin:quiz_quiz_changelist")
         new_quiz = self._duplicate(quiz)
-        messages.success(request, f"Duplicated as a new draft. Pick the district and tweak the title below.")
-        return redirect("admin:quiz_quiz_change", new_quiz.pk)
+        messages.success(request, "Duplicated as a new draft. Pick the district and tweak the title on the Details tab.")
+        return redirect(workflow.change_url(new_quiz, "details"))
 
     def transition_view(self, request, pk, action):
+        """GET shows a confirm screen; only POST changes the quiz's status."""
         quiz = self.get_object(request, pk)
         if quiz is None:
             messages.error(request, "Quiz not found.")
             return redirect("admin:quiz_quiz_changelist")
+        if not self.has_change_permission(request, quiz):
+            raise PermissionDenied
+        if action not in workflow.TRANSITIONS or not workflow.can_transition(quiz, action):
+            messages.error(request, "That step isn't available for this quiz right now.")
+            return redirect(workflow.change_url(quiz, "run-the-quiz"))
 
-        if action == "open_pre" and quiz.can_open_pre():
+        if request.method != "POST":
+            phase = quiz.current_phase()
+            in_progress = (
+                quiz.attempts.filter(phase=phase, status=Attempt.STATUS_IN_PROGRESS).count() if phase else 0
+            )
+            return render(request, "admin/quiz/confirm_transition.html", {
+                **self.admin_site.each_context(request),
+                "title": f"{workflow.TRANSITIONS[action]['label']}?",
+                "quiz": quiz,
+                "step": workflow.TRANSITIONS[action],
+                "in_progress": in_progress,
+                "cancel_url": workflow.change_url(quiz, "run-the-quiz"),
+                "opts": self.model._meta,
+            })
+
+        if action == "open_pre":
             quiz.status = Quiz.STATUS_PRE_OPEN
-        elif action == "close_pre" and quiz.can_close_pre():
+        elif action == "close_pre":
             quiz.status = Quiz.STATUS_PRE_CLOSED
             for attempt in quiz.attempts.filter(phase=Attempt.PHASE_PRE, status=Attempt.STATUS_IN_PROGRESS):
                 attempt.auto_submit(Attempt.REASON_ADMIN_CLOSE)
-        elif action == "open_post" and quiz.can_open_post():
+        elif action == "open_post":
             quiz.status = Quiz.STATUS_POST_OPEN
-        elif action == "close" and quiz.can_close():
+        elif action == "close":
             quiz.status = Quiz.STATUS_CLOSED
             for attempt in quiz.attempts.filter(phase=Attempt.PHASE_POST, status=Attempt.STATUS_IN_PROGRESS):
                 attempt.auto_submit(Attempt.REASON_ADMIN_CLOSE)
-        else:
-            messages.error(request, "That transition isn't valid right now.")
-            return redirect("admin:quiz_quiz_change", pk)
-
         quiz.save()
-        messages.success(request, f"Quiz status changed to {quiz.get_status_display()}.")
-        return redirect("admin:quiz_quiz_change", pk)
+        messages.success(request, f"Done. The quiz is now: {quiz.get_status_display()}.")
+        return redirect(workflow.change_url(quiz, "run-the-quiz"))
 
     def monitor_view(self, request, pk):
         quiz = self.get_object(request, pk)
-        phase = quiz.current_phase() if quiz else None
-        if not quiz or not phase:
-            return HttpResponse('{"joined": 0, "in_progress": 0, "submitted": 0}', content_type="application/json")
-        qs = quiz.attempts.filter(phase=phase)
-        data = {
-            "joined": qs.count(),
-            "in_progress": qs.filter(status=Attempt.STATUS_IN_PROGRESS).count(),
-            "submitted": qs.filter(status=Attempt.STATUS_SUBMITTED).count(),
-        }
-        import json
-        return HttpResponse(json.dumps(data), content_type="application/json")
+        counts = workflow.phase_counts(quiz) if quiz else None
+        return JsonResponse(counts or {"joined": 0, "in_progress": 0, "submitted": 0})
+
+    def answer_key_view(self, request, pk):
+        """Tick the correct option for every question on one page."""
+        quiz = self.get_object(request, pk)
+        if quiz is None:
+            messages.error(request, "Quiz not found.")
+            return redirect("admin:quiz_quiz_changelist")
+        questions = list(quiz.questions.prefetch_related("options").order_by("order"))
+
+        if request.method == "POST":
+            if not self.has_change_permission(request, quiz):
+                raise PermissionDenied
+            changed = 0
+            for q in questions:
+                picked = request.POST.get(f"q{q.pk}")
+                if picked not in {o.label for o in q.options.all()}:
+                    continue
+                for option in q.options.all():
+                    should_be = option.label == picked
+                    if option.is_correct != should_be:
+                        option.is_correct = should_be
+                        option.save(update_fields=["is_correct"])
+                        changed += 1
+            still_missing = workflow.missing_answer_orders(quiz)
+            if still_missing:
+                messages.warning(
+                    request,
+                    "Saved. These questions still have no correct answer: "
+                    + ", ".join(str(n) for n in still_missing) + ".",
+                )
+                return redirect("admin:quiz_quiz_answer_key", quiz.pk)
+            messages.success(request, "Saved. Every question has a correct answer.")
+            return redirect(workflow.change_url(quiz, "run-the-quiz"))
+
+        rows = []
+        for q in questions:
+            options = sorted(q.options.all(), key=lambda o: o.label)
+            rows.append({
+                "question": q,
+                "text": q.text_en or q.text_gu,
+                "text_gu": q.text_gu if q.text_en else "",
+                "options": options,
+                "missing": not any(o.is_correct for o in options),
+                "edit_url": reverse("admin:quiz_question_change", args=[q.pk]),
+            })
+        return render(request, "admin/quiz/answer_key.html", {
+            **self.admin_site.each_context(request),
+            "title": f"Correct answers: {quiz}",
+            "quiz": quiz,
+            "rows": rows,
+            "started": quiz.status != Quiz.STATUS_DRAFT,
+            "back_url": workflow.change_url(quiz, "questions-answers"),
+            "opts": self.model._meta,
+        })
 
     def template_view(self, request):
         wb = openpyxl.Workbook()
@@ -331,7 +357,7 @@ class QuizAdmin(admin.ModelAdmin):
                         },
                     )
             messages.success(request, f"Imported {len(rows)} question(s).")
-            return redirect("admin:quiz_quiz_change", pk)
+            return redirect(workflow.change_url(quiz, "questions-answers"))
 
         return render(request, "admin/quiz/upload_questions.html", self._upload_context(request, quiz))
 

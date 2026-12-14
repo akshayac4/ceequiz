@@ -1,0 +1,43 @@
+{% if cards %}
+<div class="ceq-cards">
+  {% for c in cards %}
+    <article class="card ceq-card">
+      <div class="card-body d-flex flex-column gap-3">
+        <div class="d-flex justify-content-between align-items-center gap-2">
+          <span class="badge {{ c.badge }}">{{ c.status_label }}</span>
+          <span class="small text-muted">{{ c.quiz.district|default:"No district" }}</span>
+        </div>
+        <h2 class="h6 mb-0"><a href="{{ c.change_url }}" class="text-reset">{{ c.quiz }}</a></h2>
+        {% if c.live %}
+          <div class="ceq-stats" data-monitor-url="{{ c.monitor_url }}">
+            <div class="ceq-stat"><span data-stat="joined">{{ c.live.joined }}</span><small>Joined</small></div>
+            <div class="ceq-stat"><span data-stat="in_progress">{{ c.live.in_progress }}</span><small>Answering</small></div>
+            <div class="ceq-stat"><span data-stat="submitted">{{ c.live.submitted }}</span><small>Submitted</small></div>
+          </div>
+        {% elif c.submitted %}
+          <div class="ceq-stats">
+            <div class="ceq-stat"><span>{{ c.submitted.pre }}</span><small>Pre-test done</small></div>
+            <div class="ceq-stat"><span>{{ c.submitted.post }}</span><small>Post-test done</small></div>
+          </div>
+        {% elif c.missing %}
+          <div class="alert alert-warning py-2 mb-0 small">No correct answer yet for question{{ c.missing|length|pluralize }} {{ c.missing|join:", " }}.</div>
+        {% else %}
+          <p class="small text-muted mb-0">{{ c.question_count }} question{{ c.question_count|pluralize }}. {{ c.next.hint }}</p>
+        {% endif %}
+        <div class="d-flex flex-wrap gap-2 mt-auto">
+          <a class="btn btn-success flex-grow-1" href="{{ c.next.url }}">{{ c.next.label }}</a>
+          {% if not c.is_closed %}
+            <button type="button" class="btn btn-outline-secondary" data-copy="{{ c.link }}"><i class="fas fa-copy me-1"></i>Copy link</button>
+          {% endif %}
+          <a class="btn btn-outline-secondary" href="{{ c.change_url }}">Open</a>
+        </div>
+      </div>
+    </article>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card"><div class="card-body">
+  <p class="mb-2">No quizzes yet.</p>
+  <a class="btn btn-success" href="{% url 'admin:quiz_quiz_add' %}">Create the first quiz</a>
+</div></div>
+{% endif %}

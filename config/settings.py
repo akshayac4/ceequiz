@@ -158,8 +158,8 @@ JAZZMIN_SETTINGS = {
     "show_ui_builder": False,
     "navigation_expanded": True,
     "order_with_respect_to": [
-        "quiz", "quiz.Quiz", "quiz.Question", "quiz.District", "quiz.School",
-        "quiz.Participant", "quiz.Attempt", "quiz.Answer", "auth", "axes",
+        "quiz", "quiz.Quiz", "Results & reports", "quiz.Participant", "quiz.Attempt",
+        "quiz.District", "quiz.School", "auth", "axes",
     ],
     "icons": {
         "auth": "fas fa-users-cog",
@@ -177,6 +177,17 @@ JAZZMIN_SETTINGS = {
     "default_icon_parents": "fas fa-chevron-circle-right",
     "default_icon_children": "fas fa-circle",
     "custom_css": "css/admin-custom.css",
+    "custom_js": "js/admin-quiz.js",
+    # Keep the side menu to what admins actually use. Questions and answers are
+    # managed from each quiz's page; the hidden models are still reachable by URL.
+    "hide_models": ["quiz.question", "quiz.answer", "auth.group"],
+    "custom_links": {
+        "quiz": [{"name": "Results & reports", "url": "reports:dashboard", "icon": "fas fa-chart-bar"}],
+    },
+    "topmenu_links": [
+        {"name": "Quizzes", "url": "admin:index"},
+        {"name": "Results & reports", "url": "reports:dashboard"},
+    ],
     "show_sidebar": True,
     "changeform_format": "horizontal_tabs",
     "language_chooser": False,
