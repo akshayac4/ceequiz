@@ -41,11 +41,17 @@ blank — see below):
 make seed
 ```
 
-Then open http://localhost:8000/admin/, open the seeded quiz, tick the correct option for each
-question (the pre-test can't be opened until every question has one), and use the **Open
-pre-test** / **Close pre-test** / **Open post-test** / **Close quiz** buttons on the quiz page
-to drive it through its lifecycle. The public link is `/q/<code>/`, shown on the quiz's admin
-page.
+Then open http://localhost:8000/admin/. The admin home is a quiz dashboard: one card per
+quiz with its status, live counts and the next step to take. On a quiz's page:
+
+- **Run the quiz** tab: where the quiz is in its lifecycle (Draft → Pre-test open → Workshop
+  session → Post-test open → Closed), the next-step button, the public link `/q/<code>/` with
+  a Copy button, and live counts. Every status change asks for confirmation first (it's a
+  POST, never a plain link).
+- **Questions & answers** tab: the question list, Excel template/upload, and **Set correct
+  answers**, which ticks the correct option for every question on one page. The pre-test
+  can't be opened until every question has one.
+- **Details** tab: titles, district, timing, instructions, and **Duplicate this quiz**.
 
 Run tests:
 

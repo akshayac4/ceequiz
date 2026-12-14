@@ -1,0 +1,66 @@
+{% extends "admin/base_site.html" %}
+{% block content_title %}Correct answers{% endblock %}
+{% block breadcrumbs %}
+<ol class="breadcrumb">
+  <li class="breadcrumb-item"><a href="{% url 'admin:index' %}">Quizzes</a></li>
+  <li class="breadcrumb-item"><a href="{{ back_url }}">{{ quiz }}</a></li>
+  <li class="breadcrumb-item">Correct answers</li>
+</ol>
+{% endblock %}
+{% block content %}
+<div class="col-12">
+  <div class="card">
+    <div class="card-body">
+      <p class="mb-3">Pick the correct option for each question, then save. Questions without an answer are highlighted.</p>
+      {% if started %}
+        <div class="alert alert-warning">
+          <i class="fas fa-exclamation-triangle me-1"></i>
+          This quiz has already started. Changing an answer now won't re-mark answers participants have already given.
+        </div>
+      {% endif %}
+      {% if rows %}
+      <form method="post">
+        {% csrf_token %}
+        <div class="table-responsive">
+          <table class="table align-middle ceq-answer-key">
+            <thead><tr><th style="width:3rem">#</th><th>Question</th><th>Correct option</th><th style="width:5rem"></th></tr></thead>
+            <tbody>
+            {% for r in rows %}
+              <tr{% if r.missing %} class="table-warning"{% endif %}>
+                <td>{{ r.question.order }}</td>
+                <td>
+                  {{ r.text }}
+                  {% if r.text_gu %}<div class="small text-muted ceq-gu">{{ r.text_gu }}</div>{% endif %}
+                  {% if r.missing %}<div class="small fw-bold">No correct answer yet</div>{% endif %}
+                </td>
+                <td>
+                  <fieldset class="ceq-options">
+                    <legend class="visually-hidden">Correct option for question {{ r.question.order }}</legend>
+                    {% for o in r.options %}
+                      <label class="ceq-option">
+                        <input type="radio" name="q{{ r.question.pk }}" value="{{ o.label }}"{% if o.is_correct %} checked{% endif %}>
+                        <strong>{{ o.label }}</strong> <span>{{ o.text_en|default:o.text_gu|truncatechars:60 }}</span>
+                      </label>
+                    {% empty %}
+                      <span class="text-muted">No options yet. <a href="{{ r.edit_url }}">Add them</a>.</span>
+                    {% endfor %}
+                  </fieldset>
+                </td>
+                <td><a href="{{ r.edit_url }}">Edit text</a></td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <button type="submit" class="btn btn-success btn-lg">Save answers</button>
+          <a class="btn btn-outline-secondary btn-lg" href="{{ back_url }}">Back to the quiz</a>
+        </div>
+      </form>
+      {% else %}
+        <p class="text-muted">This quiz has no questions yet. <a href="{{ back_url }}">Add questions</a> first.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

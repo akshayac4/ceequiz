@@ -1,0 +1,30 @@
+<div class="ceq-questions">
+  <div class="d-flex flex-wrap gap-2 mb-3">
+    <a class="btn btn-success" href="{{ answer_key_url }}"><i class="fas fa-check-square me-1"></i>Set correct answers</a>
+    <a class="btn btn-outline-secondary" href="{{ upload_url }}"><i class="fas fa-upload me-1"></i>Upload from Excel</a>
+    <a class="btn btn-outline-secondary" href="{{ template_url }}"><i class="fas fa-file-excel me-1"></i>Download Excel template</a>
+    <a class="btn btn-outline-secondary" href="{{ add_url }}"><i class="fas fa-plus me-1"></i>Add a question</a>
+  </div>
+  {% if questions %}
+    {% if missing %}
+      <div class="alert alert-warning py-2">{{ missing }} of {{ questions|length }} question{{ questions|length|pluralize }} {{ missing|pluralize:"has,have" }} no correct answer yet.</div>
+    {% endif %}
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr><th style="width:3rem">#</th><th>Question</th><th style="width:9rem">Correct answer</th><th style="width:6rem"></th></tr></thead>
+        <tbody>
+          {% for q in questions %}
+            <tr{% if not q.correct %} class="table-warning"{% endif %}>
+              <td>{{ q.order }}</td>
+              <td>{{ q.text|truncatechars:140 }}</td>
+              <td>{% if q.correct %}<span class="badge text-bg-success">{{ q.correct }}</span>{% else %}<strong>Not set</strong>{% endif %}</td>
+              <td><a href="{{ q.edit_url }}">Edit</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="text-muted mb-0">No questions yet. Download the Excel template, fill it in, and upload it, or add questions one by one.</p>
+  {% endif %}
+</div>

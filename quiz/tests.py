@@ -177,3 +177,88 @@ class AdminAccessTests(TestCase):
         self.assertEqual(resp.status_code, 302)
         resp = self.client.get("/reports/")
         self.assertEqual(resp.status_code, 302)
+
+
+class AdminRedesignTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+
+        self.admin = get_user_model().objects.create_superuser("admin", "admin@example.com", "a-long-test-password")
+        self.client.force_login(self.admin)
+        self.quiz = make_quiz()
+
+    def transition_url(self, action):
+        return reverse("admin:quiz_quiz_transition", args=[self.quiz.pk, action])
+
+    def test_home_shows_quiz_card_with_next_step(self):
+        resp = self.client.get("/admin/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Test Quiz")
+        self.assertContains(resp, "Open pre-test")
+        self.assertContains(resp, self.transition_url("open_pre"))
+
+    def test_home_points_to_answer_key_when_answers_missing(self):
+        Option.objects.filter(question__quiz=self.quiz, question__order=2).update(is_correct=False)
+        resp = self.client.get("/admin/")
+        self.assertContains(resp, "Set correct answers")
+        self.assertContains(resp, reverse("admin:quiz_quiz_answer_key", args=[self.quiz.pk]))
+
+    def test_quiz_page_has_tabs(self):
+        resp = self.client.get(reverse("admin:quiz_quiz_change", args=[self.quiz.pk]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Run the quiz")
+        self.assertContains(resp, "Questions &amp; answers")
+        self.assertContains(resp, f"/q/{self.quiz.code}/")
+
+    def test_add_page_shows_details_only(self):
+        resp = self.client.get(reverse("admin:quiz_quiz_add"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotContains(resp, "Run the quiz")
+
+    def test_transition_get_only_asks_to_confirm(self):
+        resp = self.client.get(self.transition_url("open_pre"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Yes, open pre-test")
+        self.quiz.refresh_from_db()
+        self.assertEqual(self.quiz.status, Quiz.STATUS_DRAFT)
+
+    def test_transition_post_changes_status(self):
+        resp = self.client.post(self.transition_url("open_pre"))
+        self.assertEqual(resp.status_code, 302)
+        self.quiz.refresh_from_db()
+        self.assertEqual(self.quiz.status, Quiz.STATUS_PRE_OPEN)
+
+    def test_close_pre_submits_in_progress_attempts(self):
+        self.quiz.status = Quiz.STATUS_PRE_OPEN
+        self.quiz.save()
+        participant = Participant.objects.create(name="T", mobile="9876543210")
+        attempt = Attempt.objects.create(participant=participant, quiz=self.quiz, phase=Attempt.PHASE_PRE)
+        resp = self.client.get(self.transition_url("close_pre"))
+        self.assertContains(resp, "still answering")
+        self.client.post(self.transition_url("close_pre"))
+        attempt.refresh_from_db()
+        self.assertEqual(attempt.status, Attempt.STATUS_SUBMITTED)
+
+    def test_invalid_transition_is_refused(self):
+        self.quiz.status = Quiz.STATUS_CLOSED
+        self.quiz.save()
+        self.client.post(self.transition_url("open_pre"))
+        self.quiz.refresh_from_db()
+        self.assertEqual(self.quiz.status, Quiz.STATUS_CLOSED)
+
+    def test_answer_key_saves_all_questions_at_once(self):
+        Option.objects.filter(question__quiz=self.quiz).update(is_correct=False)
+        q1, q2 = self.quiz.questions.order_by("order")
+        url = reverse("admin:quiz_quiz_answer_key", args=[self.quiz.pk])
+        self.assertContains(self.client.get(url), "No correct answer yet")
+        resp = self.client.post(url, {f"q{q1.pk}": "C", f"q{q2.pk}": "B"})
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(list(q1.options.filter(is_correct=True).values_list("label", flat=True)), ["C"])
+        self.assertEqual(list(q2.options.filter(is_correct=True).values_list("label", flat=True)), ["B"])
+        self.assertTrue(self.quiz.can_open_pre())
+
+    def test_monitor_returns_live_counts(self):
+        self.quiz.status = Quiz.STATUS_PRE_OPEN
+        self.quiz.save()
+        resp = self.client.get(reverse("admin:quiz_quiz_monitor", args=[self.quiz.pk]))
+        self.assertEqual(resp.json(), {"joined": 0, "in_progress": 0, "submitted": 0})

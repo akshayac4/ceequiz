@@ -1,0 +1,60 @@
+{# Rendered inside the quiz change form, so: links only, no nested <form>. #}
+<div class="ceq-run">
+  <ol class="ceq-stepper" aria-label="Quiz progress">
+    {% for s in c.steps %}
+      <li class="ceq-step ceq-step-{{ s.state }}"{% if s.state == "current" %} aria-current="step"{% endif %}>{{ s.label }}</li>
+    {% endfor %}
+  </ol>
+
+  <div class="row g-3">
+    <div class="col-12 col-xl-6">
+      <div class="ceq-box h-100">
+        <div class="small text-muted mb-1">Next step</div>
+        <h3 class="h5 mb-2">{{ c.next.label }}</h3>
+        <p class="mb-3">{{ c.next.hint }}</p>
+        {% if c.missing %}
+          <div class="alert alert-warning py-2 mb-3">
+            <i class="fas fa-exclamation-triangle me-1"></i>
+            No correct answer yet for question{{ c.missing|length|pluralize }} {{ c.missing|join:", " }}.
+          </div>
+        {% endif %}
+        <div class="d-flex flex-wrap gap-2">
+          <a class="btn btn-success btn-lg" href="{{ c.next.url }}">{{ c.next.label }}</a>
+          {% for t in c.others %}
+            <a class="btn btn-outline-secondary btn-lg" href="{{ t.url }}">{{ t.label }}</a>
+          {% endfor %}
+        </div>
+        {% if c.others or c.next.action %}
+          <p class="small text-muted mt-2 mb-0">You'll be asked to confirm before anything changes.</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="col-12 col-xl-6">
+      <div class="ceq-box h-100">
+        <label class="small text-muted mb-1" for="ceq-link-{{ c.quiz.pk }}">Participant link (same link for pre-test and post-test)</label>
+        <div class="input-group mb-3">
+          <input type="text" readonly class="form-control ceq-mono" id="ceq-link-{{ c.quiz.pk }}" value="{{ c.link }}" onclick="this.select()">
+          <button type="button" class="btn btn-success" data-copy="{{ c.link }}"><i class="fas fa-copy me-1"></i>Copy</button>
+        </div>
+        {% if c.live %}
+          <div class="small text-muted mb-1">Right now ({{ c.status_label|lower }}), updates every 10 seconds</div>
+          <div class="ceq-stats" data-monitor-url="{{ c.monitor_url }}">
+            <div class="ceq-stat"><span data-stat="joined">{{ c.live.joined }}</span><small>Joined</small></div>
+            <div class="ceq-stat"><span data-stat="in_progress">{{ c.live.in_progress }}</span><small>Answering</small></div>
+            <div class="ceq-stat"><span data-stat="submitted">{{ c.live.submitted }}</span><small>Submitted</small></div>
+          </div>
+        {% elif c.submitted %}
+          <div class="small text-muted mb-1">Submitted so far</div>
+          <div class="ceq-stats">
+            <div class="ceq-stat"><span>{{ c.submitted.pre }}</span><small>Pre-test</small></div>
+            <div class="ceq-stat"><span>{{ c.submitted.post }}</span><small>Post-test</small></div>
+          </div>
+        {% else %}
+          <p class="text-muted mb-0">Live counts appear here once the pre-test is open.</p>
+        {% endif %}
+        <a class="d-inline-block mt-3" href="{{ c.reports_url }}"><i class="fas fa-chart-bar me-1"></i>Results for this quiz</a>
+      </div>
+    </div>
+  </div>
+</div>

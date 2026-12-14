@@ -25,7 +25,10 @@
 <body>
 <header class="site-header">
   <div class="brand"><span class="quiz-title">CEE Quiz — Reports &amp; Dashboard</span></div>
-  <a href="{% url 'reports:export' %}?{{ request.GET.urlencode }}" class="btn-secondary">Export to Excel</a>
+  <div style="display:flex; gap:10px; flex-wrap:wrap">
+    <a href="{% url 'admin:index' %}" class="btn-secondary">&larr; Back to quizzes</a>
+    <a href="{% url 'reports:export' %}?{{ request.GET.urlencode }}" class="btn-secondary">Export to Excel</a>
+  </div>
 </header>
 <main class="site-main">
   <form class="filters" method="get">
